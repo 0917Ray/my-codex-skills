@@ -62,7 +62,7 @@ A single experiment invocation can run an ordered YAML `seeds` list sequentially
 
 For ablations, each parameter combination is an independent task. Prefer one concurrent task per assigned GPU and queue the remaining combinations; seeds run sequentially within each combination. If one task requires or strongly benefits from multiple GPUs, run only that task across its GPU group, wait for completion, then execute the next combination until all are finished.
 
-Outputs are grouped first by execution, parameter-combination task, and seed, then by purpose: `metadata/`, `logs/`, `metrics/`, `reports/`, and `plots/`, with `predictions/`, `checkpoints/`, and regenerable `cache/` added when needed. Equivalent JSON/CSV/Markdown metric exports stay together in `metrics/`, interpretations go in `reports/`, and plot data/config/code snapshots stay in `plots/`. Empty category directories are not required.
+Outputs are grouped first by execution, parameter-combination task, and seed, then by purpose: `metadata/`, `logs/`, `metrics/`, `reports/`, and `plots/`, with `predictions/`, `checkpoints/`, and regenerable `cache/` added when needed. Equivalent JSON/CSV/Markdown metric exports stay together in `metrics/`, interpretations go in `reports/`, and plot data/config/code snapshots stay in `plots/`. Final figures are separated into `plots/pdf/` and `plots/png/`, with matching basenames; automatic plotting and standalone redraw use the same layout. Empty category directories are not required.
 
 Guides use Conda exclusively for Python environment management; pip-only dependencies may be installed with `python -m pip` inside the named Conda environment. Each guide teaches ordered commands for environment verification, datasets/checkpoints, smoke tests, formal experiments, different YAML configurations and supported CLI overrides, result inspection, and independent redraw. Each step states its working directory, prerequisites, and success check.
 
@@ -214,8 +214,10 @@ research-project/
 │               │           ├── comparison_data.csv
 │               │           ├── comparison_config.yaml
 │               │           ├── plot_comparison.py
-│               │           ├── comparison.png
-│               │           └── comparison.pdf
+│               │           ├── png/
+│               │           │   └── comparison.png
+│               │           └── pdf/
+│               │               └── comparison.pdf
 │               └── summary/           # Comparison across parameter combinations
 │                   ├── metrics/
 │                   │   ├── comparison.json

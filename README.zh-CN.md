@@ -62,7 +62,7 @@
 
 消融实验中，每个参数组合都是独立任务。任务适合单卡时，优先每张分配给实验的 GPU 同时运行一个任务，其余组合排队，每个组合内部按顺序运行 seeds。若单任务必须或明显适合多卡执行，则使用指定 GPU 组只运行这一个任务，完成后依次运行下一个组合，直至全部结束。
 
-产物先按执行批次、参数组合和 seed 分层，再按用途分为 `metadata/`、`logs/`、`metrics/`、`reports/`、`plots/`；按需增加 `predictions/`、`checkpoints/` 和可重新生成的 `cache/`。同一结果的 JSON、CSV、Markdown 导出共同保存在 `metrics/`，报告解释放入 `reports/`，图表的数据 / 配置 / 代码快照保留在 `plots/`。不创建无内容的分类目录。
+产物先按执行批次、参数组合和 seed 分层，再按用途分为 `metadata/`、`logs/`、`metrics/`、`reports/`、`plots/`；按需增加 `predictions/`、`checkpoints/` 和可重新生成的 `cache/`。同一结果的 JSON、CSV、Markdown 导出共同保存在 `metrics/`，报告解释放入 `reports/`，图表的数据 / 配置 / 代码快照保留在 `plots/`。PDF 和 PNG 成品分别放入 `plots/pdf/` 与 `plots/png/`，同一图表使用相同文件名主体；自动绘图和独立重绘均遵循该结构。不创建无内容的分类目录。
 
 环境创建和管理只使用 Conda；仅支持 pip 的依赖可在已激活的项目 Conda 环境中通过 `python -m pip` 安装。guide 必须逐步教出环境验证、数据与权重准备、小规模验证、正式实验、切换 YAML 配置、受支持的 CLI 覆盖、结果查看和独立重绘的具体命令，每一步说明工作目录、前置条件和成功检查。
 
@@ -210,8 +210,10 @@ research-project/
 │               │           ├── comparison_data.csv
 │               │           ├── comparison_config.yaml
 │               │           ├── plot_comparison.py
-│               │           ├── comparison.png
-│               │           └── comparison.pdf
+│               │           ├── png/
+│               │           │   └── comparison.png
+│               │           └── pdf/
+│               │               └── comparison.pdf
 │               └── summary/           # 不同参数组合的整体比较
 │                   ├── metrics/
 │                   │   ├── comparison.json

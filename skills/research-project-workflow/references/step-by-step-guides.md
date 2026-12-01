@@ -89,6 +89,8 @@ Show the actual output hierarchy by execution/task/seed, then explain each popul
 
 State that plots normally appear automatically after successful training/evaluation and result aggregation. Identify the saved chart-ready data, plotting config, script, and images. Give a standalone redraw command for that exact bundle or implemented plotting entrypoint; explain its working directory, Conda environment, input-path base, and output destination.
 
+Show PDF output paths under `plots/pdf/` and PNG output paths under `plots/png/`, with matching basenames for the same figure. Explain that shared chart data/config/code remain outside the format folders and are required for independent redraw. Both the automatic step and standalone command must reproduce this layout, including under smoke-test outputs; update any image links to their actual format-specific paths.
+
 Demonstrate changing actual plot fields (for example colors, labels, figure size, or series selection), then running the redraw command without training/evaluation. Explain how to target a real execution directory rather than an assumed latest run, and whether redraw overwrites images or uses a fresh destination. If automatic plotting fails, preserve computation outputs and show how to retry only plotting.
 
 ## 7. Troubleshoot and validate the guide
