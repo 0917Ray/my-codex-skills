@@ -4,6 +4,7 @@
 from __future__ import annotations
 
 import argparse
+import copy
 import csv
 import json
 import math
@@ -123,18 +124,149 @@ DEFAULT_CONFIG: dict[str, Any] = {
              "xlim": None, "ylim": None, "grid": True, "xlabel": None,
              "x_integer": None},
     "legend": {"enabled": True, "loc": "best"},
-    "output": {"filename": "training_curves.png", "pdf": False},
+    "output": {"filename": "training_curves.png", "bundle_dir": None, "pdf": False},
 }
 
 
-def deep_merge(base: dict[str, Any], override: dict[str, Any]) -> dict[str, Any]:
-    result = dict(base)
+INTEGER_FIELDS = {"plot.smooth", "figure.dpi", "axis.target_x_ticks", "axis.target_y_ticks"}
+POSITIVE_FIELDS = {"figure.spine_width"}
+NONNEGATIVE_FIELDS = {"axis.y_margin"}
+ENUM_FIELDS = {"plot.mode": ("auto", "training-loss", "validation-loss", "train-vs-val", "lr-schedule", "all-separate", "loss-and-lr-panels")}
+
+
+def validate_specific_config(config: dict[str, Any]) -> None:
+    if not config["data"]["x"].strip():
+        raise ValueError("data.x: expected a nonempty column name, 'auto', or 'index'.")
+    for name, style in config["series"].items():
+        for key in ("linewidth", "marker_size", "marker_edge_width"):
+            if style[key] < 0:
+                raise ValueError(f"series.{name}.{key}: must be nonnegative.")
+        try:
+            mpl.markers.MarkerStyle(style["marker"])
+        except (ValueError, TypeError) as exc:
+            raise ValueError(f"series.{name}.marker: invalid marker.") from exc
+
+
+def deep_merge(base: dict[str, Any], override: dict[str, Any], prefix: str = "") -> dict[str, Any]:
+    """Merge a partial config, rejecting typos and malformed sections."""
+    result = copy.deepcopy(base)
     for key, value in override.items():
-        if isinstance(value, dict) and isinstance(result.get(key), dict):
-            result[key] = deep_merge(result[key], value)
+        path = f"{prefix}.{key}" if prefix else str(key)
+        if key not in base:
+            raise ValueError(f"Unknown config field: {path}")
+        if isinstance(base[key], dict):
+            if not isinstance(value, dict):
+                raise ValueError(f"{path}: expected an object/mapping.")
+            result[key] = deep_merge(base[key], value, path)
         else:
             result[key] = value
     return result
+
+
+def validate_config(config: dict[str, Any]) -> None:
+    """Validate the effective config before reading data or rendering."""
+    def fail(path: str, message: str) -> None:
+        raise ValueError(f"{path}: {message}")
+
+    def number(path: str, value: Any) -> None:
+        if isinstance(value, bool) or not isinstance(value, (int, float)) or not math.isfinite(value):
+            fail(path, "expected a finite number.")
+
+    def pair(path: str, value: Any, positive: bool = False) -> None:
+        if not isinstance(value, list) or len(value) != 2:
+            fail(path, "expected a two-number list.")
+        for item in value:
+            number(path, item)
+            if positive and item <= 0:
+                fail(path, "dimensions must be positive.")
+
+    def visit(values: dict[str, Any], defaults: dict[str, Any], prefix: str = "") -> None:
+        for key, default in defaults.items():
+            path = f"{prefix}.{key}" if prefix else key
+            value = values[key]
+            if isinstance(default, dict):
+                visit(value, default, path)
+            elif path in {"axis.xlim", "axis.ylim"}:
+                if value is not None:
+                    pair(path, value)
+                    if value[0] >= value[1]:
+                        fail(path, "limits must be strictly increasing.")
+            elif path == "axis.x_integer":
+                if value is not None and not isinstance(value, bool):
+                    fail(path, "expected true, false, or null.")
+            elif path == "legend.ncol":
+                if value is not None and (type(value) is not int or value < 1):
+                    fail(path, "expected a positive integer or null.")
+            elif path == "output.bbox_inches":
+                if value not in (None, "tight"):
+                    fail(path, "expected 'tight' or null.")
+            elif path.startswith("colors.") or key in {"color", "highlight_color"}:
+                if not mcolors.is_color_like(value):
+                    fail(path, "expected a Matplotlib color.")
+            elif isinstance(default, bool):
+                if not isinstance(value, bool):
+                    fail(path, "expected a boolean.")
+            elif isinstance(default, (int, float)):
+                number(path, value)
+                if path in INTEGER_FIELDS and (type(value) is not int or value < 1):
+                    fail(path, "expected a positive integer.")
+                if key.endswith("alpha") and not 0 <= value <= 1:
+                    fail(path, "alpha must lie between 0 and 1.")
+                if path in POSITIVE_FIELDS and value <= 0:
+                    fail(path, "must be positive.")
+                if path in NONNEGATIVE_FIELDS and value < 0:
+                    fail(path, "must be nonnegative.")
+            elif isinstance(default, list):
+                if key.endswith("figsize"):
+                    pair(path, value, positive=True)
+                elif key == "grouped_bbox_to_anchor":
+                    pair(path, value)
+                elif key == "palette":
+                    if not isinstance(value, list) or not value or not all(mcolors.is_color_like(c) for c in value):
+                        fail(path, "expected a nonempty list of Matplotlib colors.")
+                elif not isinstance(value, list) or not value or not all(isinstance(v, str) and v.strip() for v in value):
+                    fail(path, "expected a nonempty list of strings.")
+            elif default is None or path.startswith("plot.titles."):
+                if value is None:
+                    continue
+                if not isinstance(value, str):
+                    fail(path, "expected a string or null.")
+                if (path.startswith("data.") or path.startswith("output.")) and not value.strip():
+                    fail(path, "expected a nonempty string or null.")
+            elif not isinstance(value, str):
+                fail(path, "expected a string.")
+
+    visit(config, DEFAULT_CONFIG)
+    for path, choices in ENUM_FIELDS.items():
+        section, key = path.split(".")
+        if config[section][key] not in choices:
+            fail(path, f"expected one of {choices!r}.")
+    for key in ("loc", "grouped_loc"):
+        if key in config["legend"] and config["legend"][key] not in mpl.legend.Legend.codes:
+            fail(f"legend.{key}", "unknown legend location.")
+    validate_specific_config(config)
+
+
+def resolve_output(args: argparse.Namespace, config: dict[str, Any], default_name: str) -> Path:
+    """Return the PNG path; companion files live at the bundle root."""
+    output = args.output or Path(config["output"]["filename"] or default_name)
+    if output.suffix == "":
+        output = output.with_suffix(".png")
+    if output.suffix.lower() != ".png":
+        raise ValueError("output.filename: use a PNG filename (or stem); add --pdf for a PDF export.")
+    if args.bundle_dir is not None:
+        bundle = args.bundle_dir
+    elif args.output is None and config["output"]["bundle_dir"] is not None:
+        bundle = Path(config["output"]["bundle_dir"])
+        if args.config and not bundle.is_absolute():
+            bundle = args.config.parent / bundle
+    else:
+        if args.output is None and args.config and not output.is_absolute():
+            output = args.config.parent / output
+        bundle = output.parent
+        if bundle.name in {"png", "pdf"}:
+            bundle = bundle.parent
+    return bundle / "png" / output.with_suffix(".png").name
 
 
 def load_config(path: Path | None) -> dict[str, Any]:
@@ -146,7 +278,9 @@ def load_config(path: Path | None) -> dict[str, Any]:
                 import yaml
             except ModuleNotFoundError as exc:
                 raise SystemExit("YAML config requires PyYAML. Use JSON or install pyyaml.") from exc
-            result = yaml.safe_load(handle) or {}
+            result = yaml.safe_load(handle)
+            if result is None:
+                result = {}
         else:
             result = json.load(handle)
     if not isinstance(result, dict):
@@ -543,11 +677,12 @@ def build_series(
     xs: list[float] = []
     ys: list[float] = []
     for number, record in enumerate(records, 1):
-        y = to_float(record.get(y_key))
-        if y_key in record and str(record[y_key]).strip() and not math.isfinite(y):
-            raise ValueError(f"Record {number}: invalid {y_key} value.")
-        if not math.isfinite(y):
+        raw_y = record.get(y_key)
+        if raw_y is None or (isinstance(raw_y, str) and not raw_y.strip()):
             continue
+        y = to_float(raw_y)
+        if not math.isfinite(y):
+            raise ValueError(f"Record {number}: invalid {y_key} value.")
 
         if x_key is None:
             x = float(number)
@@ -556,27 +691,33 @@ def build_series(
             if not math.isfinite(x):
                 raise ValueError(f"Record {number}: missing or invalid {x_key} for {y_key}.")
 
+        if xs and x <= xs[-1]:
+            raise ValueError(
+                f"Record {number}: {x_key or 'index'} must be strictly increasing for {y_key}; "
+                "duplicate or decreasing steps can indicate merged/restarted runs. "
+                "Select one run or explicitly reconcile steps upstream; no sorting or deduplication is performed."
+            )
         xs.append(x)
         ys.append(y)
 
     if not xs:
         return None
 
-    order = np.argsort(xs)
-    x_arr = np.asarray(xs, dtype=float)[order]
-    y_arr = np.asarray(ys, dtype=float)[order]
+    x_arr = np.asarray(xs, dtype=float)
+    y_arr = np.asarray(ys, dtype=float)
     return Series(x=x_arr, y=y_arr, name=name, x_key=x_key or "index", y_key=y_key)
 
 
 def moving_average(y: np.ndarray, window: int) -> np.ndarray:
-    if window <= 1 or len(y) <= 2:
+    if window <= 1 or len(y) == 0:
         return y.copy()
     window = min(window, len(y))
-    half = window // 2
+    left = window // 2
+    right = window - left - 1
     smoothed = np.empty_like(y, dtype=float)
     for i in range(len(y)):
-        start = max(0, i - half)
-        stop = min(len(y), i + half + 1)
+        start = max(0, i - left)
+        stop = min(len(y), i + right + 1)
         smoothed[i] = float(np.nanmean(y[start:stop]))
     return smoothed
 
@@ -843,7 +984,8 @@ def save_figure(fig: plt.Figure, output: Path, pdf: bool, config: dict[str, Any]
     fig.savefig(output, transparent=transparent)
     saved = [output]
     if pdf:
-        pdf_path = output.with_suffix(".pdf")
+        pdf_path = output.parent.parent / "pdf" / output.with_suffix(".pdf").name
+        pdf_path.parent.mkdir(parents=True, exist_ok=True)
         fig.savefig(pdf_path, transparent=transparent)
         saved.append(pdf_path)
     return saved
@@ -886,11 +1028,13 @@ def save_separate_figures(
 
 def write_bundle(
     output: Path, config: dict[str, Any], records: list[dict[str, Any]],
-    x_key: str | None, keys: dict[str, str | None],
+    x_key: str | None, keys: dict[str, str | None], config_source: Path | None = None,
 ) -> list[Path]:
-    stem = output_stem(output)
+    stem = output.parent.parent / output.stem
     data_path = stem.with_name(f"{stem.name}_data.csv")
     config_path = stem.with_name(f"{stem.name}_config.json")
+    if config_source is not None and config_path.resolve() == config_source.resolve():
+        config_path = stem.with_name(f"{stem.name}_render_config.json")
     script_path = stem.with_name(f"{stem.name}_plot.py")
     if Path(config["data"]["input"] or "").resolve() != data_path.resolve():
         with data_path.open("w", encoding="utf-8", newline="") as handle:
@@ -910,7 +1054,7 @@ def write_bundle(
                     writer.writerow({"x": repr(x), **row})
     config["data"].update(input=data_path.name, x="x", train_loss_key="train_loss",
                           val_loss_key="val_loss", lr_key="learning_rate")
-    config["output"]["filename"] = output.name
+    config["output"].update(filename=output.name, bundle_dir=".")
     with config_path.open("w", encoding="utf-8") as handle:
         json.dump(config, handle, ensure_ascii=False, indent=2)
         handle.write("\n")
@@ -957,6 +1101,7 @@ def parse_args() -> argparse.Namespace:
         default=None,
         help="Output file path. For all-separate mode, this is used as the filename prefix.",
     )
+    parser.add_argument("--bundle-dir", type=Path, help="Bundle root for data/config/code and png/, pdf/ images; --output supplies the basename.")
     parser.add_argument("--pdf", action="store_true", default=None, help="Also save a companion PDF.")
     parser.add_argument(
         "--spine-width", type=float, default=None,
@@ -985,20 +1130,13 @@ def main() -> None:
         config["legend"]["enabled"] = False
     if args.pdf is not None:
         config["output"]["pdf"] = args.pdf
-    if config["figure"]["spine_width"] <= 0:
-        raise ValueError("--spine-width must be positive.")
-    if not isinstance(plot["smooth"], int) or plot["smooth"] < 1:
-        raise ValueError("Smoothing window must be a positive integer.")
+    validate_config(config)
     input_path = args.input or (Path(data["input"]) if data["input"] else None)
     if input_path is None:
         raise ValueError("Provide an input file or set data.input in config.")
     if args.input is None and args.config and not input_path.is_absolute():
         input_path = args.config.parent / input_path
-    output = args.output or Path(config["output"]["filename"])
-    if args.output is None and args.config and not output.is_absolute():
-        output = args.config.parent / output
-    if output.suffix == "":
-        output = output.with_suffix(".png")
+    output = resolve_output(args, config, "training_curves.png")
     if data["source"] is None:
         data["source"] = str(input_path.resolve())
     records = load_records(input_path)
@@ -1018,7 +1156,7 @@ def main() -> None:
     for target, explicit in (("train_loss", "train_loss_key"), ("val_loss", "val_loss_key"), ("learning_rate", "lr_key")):
         if data[explicit] and keys[target] is None:
             raise ValueError(f"Could not find configured metric column: {data[explicit]}")
-    if input_path.resolve() == output_stem(output).with_name(f"{output_stem(output).name}_data.csv").resolve() and (
+    if input_path.resolve() == (output.parent.parent / f"{output.stem}_data.csv").resolve() and (
         x_key != "x" or any(key not in (None, target) for target, key in keys.items())
     ):
         raise ValueError("Input conflicts with the chart-ready data path; choose a different --output name.")
@@ -1054,11 +1192,14 @@ def main() -> None:
         plt.close(fig)
 
     config["data"]["input"] = str(input_path.resolve())
-    saved.extend(write_bundle(output, config, records, x_key, keys))
+    saved.extend(write_bundle(output, config, records, x_key, keys, args.config))
 
     for path in saved:
-        print(path)
+        print(f"[SUCCESS] {path}")
 
 
 if __name__ == "__main__":
-    main()
+    try:
+        main()
+    except (ValueError, OSError) as exc:
+        raise SystemExit(f"[FAIL] {exc}") from exc

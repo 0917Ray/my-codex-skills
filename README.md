@@ -21,7 +21,7 @@ Create configurable line plots for LLM and machine-learning training logs, inclu
 
 The skill emphasizes reusable plotting code with explicit config interfaces for figure size, colors, line styles, alpha, markers, titles, labels, legends, ticks, grids, and export settings.
 Its default plots use a complete `2.5 pt` axes frame, `2.0 pt` main curves, and slightly stronger marker edges.
-Each run also saves full-precision unsmoothed chart data, a JSON config, and a standalone plot script next to the image. Edit the config and rerun that script to redraw without the original training log.
+Each run also saves full-precision unsmoothed chart data, a JSON config, and a standalone plot script at the bundle root; images are classified under `png/` and `pdf/`. Edit the config and rerun that script to redraw without the original training log.
 
 ### `plot-bar-charts`
 
@@ -79,15 +79,15 @@ The preview values are illustrative synthetic data. Regenerate all previews with
 <table>
   <tr>
     <td align="center" width="50%">
-      <a href="assets/examples/training_curves/sample_llm_training_curves_a_train_loss.pdf">
-        <img src="assets/examples/training_curves/sample_llm_training_curves_a_train_loss.png" alt="Training loss" width="100%">
+      <a href="assets/examples/training_curves/pdf/sample_llm_training_curves_a_train_loss.pdf">
+        <img src="assets/examples/training_curves/png/sample_llm_training_curves_a_train_loss.png" alt="Training loss" width="100%">
       </a>
       <br>
       <strong>(a) Training loss</strong>
     </td>
     <td align="center" width="50%">
-      <a href="assets/examples/training_curves/sample_llm_training_curves_b_val_loss.pdf">
-        <img src="assets/examples/training_curves/sample_llm_training_curves_b_val_loss.png" alt="Validation loss" width="100%">
+      <a href="assets/examples/training_curves/pdf/sample_llm_training_curves_b_val_loss.pdf">
+        <img src="assets/examples/training_curves/png/sample_llm_training_curves_b_val_loss.png" alt="Validation loss" width="100%">
       </a>
       <br>
       <strong>(b) Validation loss</strong>
@@ -95,15 +95,15 @@ The preview values are illustrative synthetic data. Regenerate all previews with
   </tr>
   <tr>
     <td align="center" width="50%">
-      <a href="assets/examples/training_curves/sample_llm_training_curves_c_train_vs_val_loss.pdf">
-        <img src="assets/examples/training_curves/sample_llm_training_curves_c_train_vs_val_loss.png" alt="Training vs validation loss" width="100%">
+      <a href="assets/examples/training_curves/pdf/sample_llm_training_curves_c_train_vs_val_loss.pdf">
+        <img src="assets/examples/training_curves/png/sample_llm_training_curves_c_train_vs_val_loss.png" alt="Training vs validation loss" width="100%">
       </a>
       <br>
       <strong>(c) Training vs. validation loss</strong>
     </td>
     <td align="center" width="50%">
-      <a href="assets/examples/training_curves/sample_llm_training_curves_d_lr_schedule.pdf">
-        <img src="assets/examples/training_curves/sample_llm_training_curves_d_lr_schedule.png" alt="Learning-rate schedule" width="100%">
+      <a href="assets/examples/training_curves/pdf/sample_llm_training_curves_d_lr_schedule.pdf">
+        <img src="assets/examples/training_curves/png/sample_llm_training_curves_d_lr_schedule.png" alt="Learning-rate schedule" width="100%">
       </a>
       <br>
       <strong>(d) Learning-rate schedule</strong>
@@ -116,15 +116,15 @@ The preview values are illustrative synthetic data. Regenerate all previews with
 <table>
   <tr>
     <td align="center" width="50%">
-      <a href="assets/examples/bar_charts/sample_bar_single.pdf">
-        <img src="assets/examples/bar_charts/sample_bar_single.png" alt="Single highlighted bar chart" width="100%">
+      <a href="assets/examples/bar_charts/pdf/sample_bar_single.pdf">
+        <img src="assets/examples/bar_charts/png/sample_bar_single.png" alt="Single highlighted bar chart" width="100%">
       </a>
       <br>
       <strong>Single highlighted bar chart</strong>
     </td>
     <td align="center" width="50%">
-      <a href="assets/examples/bar_charts/sample_bar_grouped.pdf">
-        <img src="assets/examples/bar_charts/sample_bar_grouped.png" alt="Grouped bar chart" width="100%">
+      <a href="assets/examples/bar_charts/pdf/sample_bar_grouped.pdf">
+        <img src="assets/examples/bar_charts/png/sample_bar_grouped.png" alt="Grouped bar chart" width="100%">
       </a>
       <br>
       <strong>Grouped bar chart</strong>
@@ -295,7 +295,13 @@ my-codex-skills/
 │       ├── agents/openai.yaml
 │       └── references/
 │           ├── layout-and-docs.md
-│           ├── experiment-contracts.md
+│           ├── configuration-and-paths.md
+│           ├── multi-seed-experiments.md
+│           ├── gpu-scheduling.md
+│           ├── progress-and-logging.md
+│           ├── results-and-artifacts.md
+│           ├── replot-bundles.md
+│           ├── experiment-contracts.md   # Compatibility index
 │           └── step-by-step-guides.md
 └── assets/
     └── examples/
@@ -309,4 +315,4 @@ my-codex-skills/
 
 The bundled plotting scripts require a Python environment with `matplotlib` and `numpy`. The paper-reading and research-project-workflow skills do not include scripts.
 
-The plotting skills are intended both as runnable tools and as plotting-code templates. Each plotted result should retain chart-ready data, a configurable plot script, and JSON settings so style adjustments do not rerun the analysis. A typical bundle from `--output figure.png` contains `figure_data.csv`, `figure_config.json`, and `figure_plot.py`; redraw with `python figure_plot.py --config figure_config.json` from any working directory.
+The plotting skills are intended both as runnable tools and as plotting-code templates. Each plotted result should retain chart-ready data, a configurable plot script, and editable YAML/JSON settings so style adjustments do not rerun the analysis. Use `--bundle-dir plots --output figure.png --pdf` to save `figure_data.csv`, `figure_config.json`, and `figure_plot.py` at the root, PNG in `plots/png/`, and PDF in `plots/pdf/`. Redraw with `python plots/figure_plot.py --config plots/figure_config.json` from any working directory (using paths to the bundle). New project configs preferably use YAML; bundled JSON snapshots remain compatible. Config typos and invalid values fail explicitly. Training curves preserve sparse null/empty observations and reject duplicate/decreasing metric steps; smoothing uses the requested observation count.

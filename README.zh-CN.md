@@ -21,7 +21,7 @@
 
 该 skill 强调可复用绘图代码，要求显式预留 config 接口，用于控制图尺寸、颜色、线型、透明度、marker、标题、坐标轴标签、图例、刻度、网格和导出参数。
 默认图表使用完整的 `2.5 pt` 坐标轴边框、`2.0 pt` 主曲线，标记点的边缘也略加粗。
-每次出图会在图像旁保存未平滑的完整精度数据、JSON 配置和独立绘图脚本；调整配置后无需原始训练日志即可重绘。
+每次出图会在产物根目录保存未平滑的完整精度数据、JSON 配置和独立绘图脚本，图像按格式分别放入 `png/`、`pdf/`；调整配置后无需原始训练日志即可重绘。
 
 ### `plot-bar-charts`
 
@@ -79,15 +79,15 @@
 <table>
   <tr>
     <td align="center" width="50%">
-      <a href="assets/examples/training_curves/sample_llm_training_curves_a_train_loss.pdf">
-        <img src="assets/examples/training_curves/sample_llm_training_curves_a_train_loss.png" alt="训练损失" width="100%">
+      <a href="assets/examples/training_curves/pdf/sample_llm_training_curves_a_train_loss.pdf">
+        <img src="assets/examples/training_curves/png/sample_llm_training_curves_a_train_loss.png" alt="训练损失" width="100%">
       </a>
       <br>
       <strong>(a) 训练损失</strong>
     </td>
     <td align="center" width="50%">
-      <a href="assets/examples/training_curves/sample_llm_training_curves_b_val_loss.pdf">
-        <img src="assets/examples/training_curves/sample_llm_training_curves_b_val_loss.png" alt="验证损失" width="100%">
+      <a href="assets/examples/training_curves/pdf/sample_llm_training_curves_b_val_loss.pdf">
+        <img src="assets/examples/training_curves/png/sample_llm_training_curves_b_val_loss.png" alt="验证损失" width="100%">
       </a>
       <br>
       <strong>(b) 验证损失</strong>
@@ -95,15 +95,15 @@
   </tr>
   <tr>
     <td align="center" width="50%">
-      <a href="assets/examples/training_curves/sample_llm_training_curves_c_train_vs_val_loss.pdf">
-        <img src="assets/examples/training_curves/sample_llm_training_curves_c_train_vs_val_loss.png" alt="训练损失与验证损失对比" width="100%">
+      <a href="assets/examples/training_curves/pdf/sample_llm_training_curves_c_train_vs_val_loss.pdf">
+        <img src="assets/examples/training_curves/png/sample_llm_training_curves_c_train_vs_val_loss.png" alt="训练损失与验证损失对比" width="100%">
       </a>
       <br>
       <strong>(c) 训练损失与验证损失对比</strong>
     </td>
     <td align="center" width="50%">
-      <a href="assets/examples/training_curves/sample_llm_training_curves_d_lr_schedule.pdf">
-        <img src="assets/examples/training_curves/sample_llm_training_curves_d_lr_schedule.png" alt="学习率调度" width="100%">
+      <a href="assets/examples/training_curves/pdf/sample_llm_training_curves_d_lr_schedule.pdf">
+        <img src="assets/examples/training_curves/png/sample_llm_training_curves_d_lr_schedule.png" alt="学习率调度" width="100%">
       </a>
       <br>
       <strong>(d) 学习率调度</strong>
@@ -116,15 +116,15 @@
 <table>
   <tr>
     <td align="center" width="50%">
-      <a href="assets/examples/bar_charts/sample_bar_single.pdf">
-        <img src="assets/examples/bar_charts/sample_bar_single.png" alt="单组高亮柱状图" width="100%">
+      <a href="assets/examples/bar_charts/pdf/sample_bar_single.pdf">
+        <img src="assets/examples/bar_charts/png/sample_bar_single.png" alt="单组高亮柱状图" width="100%">
       </a>
       <br>
       <strong>单组高亮柱状图</strong>
     </td>
     <td align="center" width="50%">
-      <a href="assets/examples/bar_charts/sample_bar_grouped.pdf">
-        <img src="assets/examples/bar_charts/sample_bar_grouped.png" alt="分组柱状图" width="100%">
+      <a href="assets/examples/bar_charts/pdf/sample_bar_grouped.pdf">
+        <img src="assets/examples/bar_charts/png/sample_bar_grouped.png" alt="分组柱状图" width="100%">
       </a>
       <br>
       <strong>分组柱状图</strong>
@@ -291,7 +291,13 @@ my-codex-skills/
 │       ├── agents/openai.yaml
 │       └── references/
 │           ├── layout-and-docs.md
-│           ├── experiment-contracts.md
+│           ├── configuration-and-paths.md
+│           ├── multi-seed-experiments.md
+│           ├── gpu-scheduling.md
+│           ├── progress-and-logging.md
+│           ├── results-and-artifacts.md
+│           ├── replot-bundles.md
+│           ├── experiment-contracts.md   # 兼容索引
 │           └── step-by-step-guides.md
 └── assets/
     └── examples/
@@ -305,4 +311,4 @@ my-codex-skills/
 
 绘图脚本需要 Python 环境中安装 `matplotlib` 和 `numpy`。文献阅读与科研工作流 skills 不附带脚本。
 
-绘图 skills 既可以作为可运行工具，也可以作为绘图代码模板。每张图都应保留图表就绪数据、可配置绘图脚本与 JSON 参数，以便调整样式时不再重跑分析。指定 `--output figure.png` 时会生成 `figure_data.csv`、`figure_config.json` 和 `figure_plot.py`；在任何工作目录执行 `python figure_plot.py --config figure_config.json` 即可重绘。
+绘图 skills 既可以作为可运行工具，也可以作为绘图代码模板。每张图都应保留图表就绪数据、可配置绘图脚本与可编辑的 YAML/JSON 参数，以便调整样式时不再重跑分析。使用 `--bundle-dir plots --output figure.png --pdf` 时，`figure_data.csv`、`figure_config.json` 和 `figure_plot.py` 保存在产物根目录，PNG、PDF 分别进入 `plots/png/`、`plots/pdf/`。使用指向产物包的路径执行 `python plots/figure_plot.py --config plots/figure_config.json` 即可重绘。新项目优先 YAML，配套脚本保留兼容的 JSON 配置快照；未知字段和非法配置会明确报错。训练曲线保留 null/空值代表的稀疏观测，对同一指标重复或回退的 step 报错，平滑窗口按指定观测点数计算。

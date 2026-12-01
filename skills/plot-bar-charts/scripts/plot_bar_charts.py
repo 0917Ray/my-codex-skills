@@ -4,6 +4,7 @@
 from __future__ import annotations
 
 import argparse
+import copy
 import csv
 import json
 import math
@@ -151,6 +152,7 @@ DEFAULT_CONFIG: dict[str, Any] = {
     },
     "output": {
         "filename": None,
+        "bundle_dir": None,
         "pdf": False,
         "dpi": 300,
         "bbox_inches": "tight",
@@ -160,14 +162,151 @@ DEFAULT_CONFIG: dict[str, Any] = {
 }
 
 
-def deep_merge(base: dict[str, Any], override: dict[str, Any]) -> dict[str, Any]:
-    result = dict(base)
+INTEGER_FIELDS = {"figure.dpi", "output.dpi", "axis.target_y_ticks", "axis.y_minor_subdivisions", "value_labels.max_iter"}
+POSITIVE_FIELDS = {"bars.bar_width", "bars.group_width", "spines.linewidth", "font.size", "font.title_size", "font.label_size", "font.tick_size", "font.legend_size", "value_labels.fontsize"}
+NONNEGATIVE_FIELDS = {"bars.edge_width", "errorbar.linewidth", "errorbar.capsize", "errorbar.capthick", "axis.top_margin", "axis.label_top_margin", "axis.lower_margin", "grid.major_width", "grid.minor_width", "value_labels.offset_fraction", "value_labels.pad_pixels", "legend.columnspacing", "output.pad_inches"}
+ENUM_FIELDS = {"data.mode": (None, "single", "grouped"), "bars.color_mode": ("highlight", "palette")}
+
+
+def validate_specific_config(config: dict[str, Any]) -> None:
+    for key in ("bar_width", "group_width"):
+        if config["bars"][key] > 1:
+            raise ValueError(f"bars.{key}: must not exceed 1.")
+    try:
+        config["value_labels"]["format"].format(1.234)
+    except (ValueError, KeyError, IndexError) as exc:
+        raise ValueError("value_labels.format: invalid numeric format.") from exc
+    if config["axis"]["y_tick_format"] is not None:
+        try:
+            config["axis"]["y_tick_format"].format(x=1.234, pos=0)
+        except (ValueError, KeyError, IndexError) as exc:
+            raise ValueError("axis.y_tick_format: invalid tick format.") from exc
+    try:
+        mpl.rcParams.validate["grid.linestyle"](config["grid"]["linestyle"])
+    except ValueError as exc:
+        raise ValueError("grid.linestyle: invalid line style.") from exc
+
+
+def deep_merge(base: dict[str, Any], override: dict[str, Any], prefix: str = "") -> dict[str, Any]:
+    """Merge a partial config, rejecting typos and malformed sections."""
+    result = copy.deepcopy(base)
     for key, value in override.items():
-        if isinstance(value, dict) and isinstance(result.get(key), dict):
-            result[key] = deep_merge(result[key], value)
+        path = f"{prefix}.{key}" if prefix else str(key)
+        if key not in base:
+            raise ValueError(f"Unknown config field: {path}")
+        if isinstance(base[key], dict):
+            if not isinstance(value, dict):
+                raise ValueError(f"{path}: expected an object/mapping.")
+            result[key] = deep_merge(base[key], value, path)
         else:
             result[key] = value
     return result
+
+
+def validate_config(config: dict[str, Any]) -> None:
+    """Validate the effective config before reading data or rendering."""
+    def fail(path: str, message: str) -> None:
+        raise ValueError(f"{path}: {message}")
+
+    def number(path: str, value: Any) -> None:
+        if isinstance(value, bool) or not isinstance(value, (int, float)) or not math.isfinite(value):
+            fail(path, "expected a finite number.")
+
+    def pair(path: str, value: Any, positive: bool = False) -> None:
+        if not isinstance(value, list) or len(value) != 2:
+            fail(path, "expected a two-number list.")
+        for item in value:
+            number(path, item)
+            if positive and item <= 0:
+                fail(path, "dimensions must be positive.")
+
+    def visit(values: dict[str, Any], defaults: dict[str, Any], prefix: str = "") -> None:
+        for key, default in defaults.items():
+            path = f"{prefix}.{key}" if prefix else key
+            value = values[key]
+            if isinstance(default, dict):
+                visit(value, default, path)
+            elif path in {"axis.xlim", "axis.ylim"}:
+                if value is not None:
+                    pair(path, value)
+                    if value[0] >= value[1]:
+                        fail(path, "limits must be strictly increasing.")
+            elif path == "axis.x_integer":
+                if value is not None and not isinstance(value, bool):
+                    fail(path, "expected true, false, or null.")
+            elif path == "legend.ncol":
+                if value is not None and (type(value) is not int or value < 1):
+                    fail(path, "expected a positive integer or null.")
+            elif path == "output.bbox_inches":
+                if value not in (None, "tight"):
+                    fail(path, "expected 'tight' or null.")
+            elif path.startswith("colors.") or key in {"color", "highlight_color"}:
+                if not mcolors.is_color_like(value):
+                    fail(path, "expected a Matplotlib color.")
+            elif isinstance(default, bool):
+                if not isinstance(value, bool):
+                    fail(path, "expected a boolean.")
+            elif isinstance(default, (int, float)):
+                number(path, value)
+                if path in INTEGER_FIELDS and (type(value) is not int or value < 1):
+                    fail(path, "expected a positive integer.")
+                if key.endswith("alpha") and not 0 <= value <= 1:
+                    fail(path, "alpha must lie between 0 and 1.")
+                if path in POSITIVE_FIELDS and value <= 0:
+                    fail(path, "must be positive.")
+                if path in NONNEGATIVE_FIELDS and value < 0:
+                    fail(path, "must be nonnegative.")
+            elif isinstance(default, list):
+                if key.endswith("figsize"):
+                    pair(path, value, positive=True)
+                elif key == "grouped_bbox_to_anchor":
+                    pair(path, value)
+                elif key == "palette":
+                    if not isinstance(value, list) or not value or not all(mcolors.is_color_like(c) for c in value):
+                        fail(path, "expected a nonempty list of Matplotlib colors.")
+                elif not isinstance(value, list) or not value or not all(isinstance(v, str) and v.strip() for v in value):
+                    fail(path, "expected a nonempty list of strings.")
+            elif default is None or path.startswith("plot.titles."):
+                if value is None:
+                    continue
+                if not isinstance(value, str):
+                    fail(path, "expected a string or null.")
+                if (path.startswith("data.") or path.startswith("output.")) and not value.strip():
+                    fail(path, "expected a nonempty string or null.")
+            elif not isinstance(value, str):
+                fail(path, "expected a string.")
+
+    visit(config, DEFAULT_CONFIG)
+    for path, choices in ENUM_FIELDS.items():
+        section, key = path.split(".")
+        if config[section][key] not in choices:
+            fail(path, f"expected one of {choices!r}.")
+    for key in ("loc", "grouped_loc"):
+        if key in config["legend"] and config["legend"][key] not in mpl.legend.Legend.codes:
+            fail(f"legend.{key}", "unknown legend location.")
+    validate_specific_config(config)
+
+
+def resolve_output(args: argparse.Namespace, config: dict[str, Any], default_name: str) -> Path:
+    """Return the PNG path; companion files live at the bundle root."""
+    output = args.output or Path(config["output"]["filename"] or default_name)
+    if output.suffix == "":
+        output = output.with_suffix(".png")
+    if output.suffix.lower() != ".png":
+        raise ValueError("output.filename: use a PNG filename (or stem); add --pdf for a PDF export.")
+    if args.bundle_dir is not None:
+        bundle = args.bundle_dir
+    elif args.output is None and config["output"]["bundle_dir"] is not None:
+        bundle = Path(config["output"]["bundle_dir"])
+        if args.config and not bundle.is_absolute():
+            bundle = args.config.parent / bundle
+    else:
+        if args.output is None and args.config and not output.is_absolute():
+            output = args.config.parent / output
+        bundle = output.parent
+        if bundle.name in {"png", "pdf"}:
+            bundle = bundle.parent
+    return bundle / "png" / output.with_suffix(".png").name
 
 
 def load_config(path: Path | None) -> dict[str, Any]:
@@ -179,7 +318,9 @@ def load_config(path: Path | None) -> dict[str, Any]:
                 import yaml
             except ModuleNotFoundError as exc:
                 raise SystemExit("YAML config requires PyYAML. Use JSON or install pyyaml.") from exc
-            data = yaml.safe_load(handle) or {}
+            data = yaml.safe_load(handle)
+            if data is None:
+                data = {}
         else:
             data = json.load(handle)
     if not isinstance(data, dict):
@@ -525,7 +666,8 @@ def save_figure(fig: plt.Figure, output: Path, pdf: bool, config: dict[str, Any]
     fig.savefig(output, transparent=config["output"]["transparent"])
     saved = [output]
     if pdf:
-        pdf_path = output.with_suffix(".pdf")
+        pdf_path = output.parent.parent / "pdf" / output.with_suffix(".pdf").name
+        pdf_path.parent.mkdir(parents=True, exist_ok=True)
         fig.savefig(pdf_path, transparent=config["output"]["transparent"])
         saved.append(pdf_path)
     return saved
@@ -589,11 +731,14 @@ def parse_grouped(
 
 
 def write_bundle(
-    output: Path, config: dict[str, Any], rows: list[dict[str, Any]], fields: list[str]
+    output: Path, config: dict[str, Any], rows: list[dict[str, Any]], fields: list[str],
+    config_source: Path | None = None,
 ) -> list[Path]:
-    stem = output.with_suffix("")
+    stem = output.parent.parent / output.stem
     data_path = stem.with_name(f"{stem.name}_data.csv")
     config_path = stem.with_name(f"{stem.name}_config.json")
+    if config_source is not None and config_path.resolve() == config_source.resolve():
+        config_path = stem.with_name(f"{stem.name}_render_config.json")
     script_path = stem.with_name(f"{stem.name}_plot.py")
     if Path(config["data"]["input"] or "").resolve() != data_path.resolve():
         with data_path.open("w", encoding="utf-8", newline="") as handle:
@@ -601,7 +746,7 @@ def write_bundle(
             writer.writeheader()
             writer.writerows(rows)
     config["data"]["input"] = data_path.name
-    config["output"]["filename"] = output.name
+    config["output"].update(filename=output.name, bundle_dir=".")
     with config_path.open("w", encoding="utf-8") as handle:
         json.dump(config, handle, ensure_ascii=False, indent=2)
         handle.write("\n")
@@ -625,6 +770,7 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--xlabel", default=None)
     parser.add_argument("--ylabel", default=None)
     parser.add_argument("--output", type=Path, default=None)
+    parser.add_argument("--bundle-dir", type=Path, help="Bundle root for data/config/code and png/, pdf/ images; --output supplies the basename.")
     parser.add_argument("--pdf", action="store_true", default=None, help="Also save a companion PDF.")
     parser.add_argument("--no-value-labels", action="store_true")
     parser.add_argument("--no-legend", action="store_true")
@@ -634,6 +780,7 @@ def parse_args() -> argparse.Namespace:
 def main() -> None:
     args = parse_args()
     config = deep_merge(DEFAULT_CONFIG, load_config(args.config))
+    validate_config(config)
     data = config["data"]
     for key in ("mode", "label_column", "group_column", "series_column", "value_column", "error_column", "highlight_label"):
         if getattr(args, key) is not None:
@@ -645,11 +792,7 @@ def main() -> None:
         raise ValueError("Provide an input file or set data.input in config.")
     if args.input is None and args.config and not input_path.is_absolute():
         input_path = args.config.parent / input_path
-    output = args.output or Path(config["output"]["filename"] or "bar_chart.png")
-    if args.output is None and args.config and not output.is_absolute():
-        output = args.config.parent / output
-    if output.suffix == "":
-        output = output.with_suffix(".png")
+    output = resolve_output(args, config, "bar_chart.png")
     pdf = config["output"]["pdf"] if args.pdf is None else args.pdf
     config["output"]["pdf"] = pdf
     if data["source"] is None:
@@ -665,6 +808,7 @@ def main() -> None:
     if args.no_legend:
         config["legend"]["enabled"] = False
 
+    validate_config(config)
     records = load_records(input_path)
     if not records:
         raise ValueError(f"No records found in {input_path}")
@@ -672,7 +816,7 @@ def main() -> None:
     if data["mode"] == "single":
         if not data["label_column"]:
             raise ValueError("--label-column is required for single mode.")
-        if input_path.resolve() == output.with_suffix("").with_name(f"{output.stem}_data.csv").resolve() and (
+        if input_path.resolve() == (output.parent.parent / f"{output.stem}_data.csv").resolve() and (
             data["label_column"], data["value_column"], data["error_column"]
         ) not in {("category", "value", None), ("category", "value", "error")}:
             raise ValueError("Input conflicts with the chart-ready data path; choose a different --output name.")
@@ -691,7 +835,7 @@ def main() -> None:
             raise ValueError(f"Unsupported mode: {data['mode']}")
         if not data["group_column"] or not data["series_column"]:
             raise ValueError("--group-column and --series-column are required for grouped mode.")
-        if input_path.resolve() == output.with_suffix("").with_name(f"{output.stem}_data.csv").resolve() and (
+        if input_path.resolve() == (output.parent.parent / f"{output.stem}_data.csv").resolve() and (
             data["group_column"], data["series_column"], data["value_column"], data["error_column"]
         ) not in {("group", "series", "value", None), ("group", "series", "value", "error")}:
             raise ValueError("Input conflicts with the chart-ready data path; choose a different --output name.")
@@ -710,10 +854,13 @@ def main() -> None:
     saved = save_figure(fig, output, pdf, config)
     plt.close(fig)
     data["input"] = str(input_path.resolve())
-    saved.extend(write_bundle(output, config, rows, fields))
+    saved.extend(write_bundle(output, config, rows, fields, args.config))
     for path in saved:
-        print(path)
+        print(f"[SUCCESS] {path}")
 
 
 if __name__ == "__main__":
-    main()
+    try:
+        main()
+    except (ValueError, OSError) as exc:
+        raise SystemExit(f"[FAIL] {exc}") from exc

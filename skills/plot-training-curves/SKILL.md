@@ -21,8 +21,8 @@ Use this skill to turn experiment logs into clean, publication-ready training cu
    - `train-vs-val` for comparing training and validation loss.
    - `lr-schedule` for learning-rate schedule only.
    - `loss-and-lr-panels` only when the user explicitly asks for a combined panel figure.
-5. When analysis code computes the plotted values, persist unsmoothed, full-precision chart-ready values to a separate CSV before drawing; keep sparse evaluation points sparse and retain the original log reference. Deliver the standalone plot script, JSON config, CSV, and PNG together (plus PDF for publication use). Changing smoothing or style must redraw from the CSV without restarting training or rerunning analysis. The bundled script generates these companion files automatically from an existing log.
-6. Never silently substitute a record index for missing steps or infer absent metrics. Visually verify the rendered chart and distinguish a smoothed trend from measured values.
+5. When analysis code computes the plotted values, persist unsmoothed, full-precision chart-ready values to a separate CSV before drawing; keep sparse evaluation points sparse and retain the original log reference. Deliver the standalone script, editable YAML/JSON config, and CSV at the bundle root, PNG in `png/`, and PDF in `pdf/` for publication use. Changing smoothing or style must redraw from the CSV without restarting training or rerunning analysis. The bundled script generates these companion files automatically from an existing log.
+6. Treat missing keys, JSON null, and empty metric cells as absent observations; reject malformed/nonfinite measurements. Require strictly increasing x within each metric: reject duplicate or decreasing steps rather than sorting or merging restarted runs. Never silently substitute a record index for missing steps or infer absent metrics. Visually verify the rendered chart and distinguish a smoothed trend from measured values.
 
 ## Script Usage
 
@@ -38,14 +38,16 @@ Use `--spine-width 2.5` to set the frame thickness explicitly; the default is `2
 
 In `all-separate` mode, `--output training_curves.png` is treated as a prefix and creates:
 
-- `training_curves_a_train_loss.png`
-- `training_curves_b_val_loss.png`
-- `training_curves_c_train_vs_val_loss.png`
-- `training_curves_d_lr_schedule.png`
+- `png/training_curves_a_train_loss.png`
+- `png/training_curves_b_val_loss.png`
+- `png/training_curves_c_train_vs_val_loss.png`
+- `png/training_curves_d_lr_schedule.png`
 
-Use a Python environment with `matplotlib` and `numpy`. If the default `python` lacks those packages, switch to the active project, notebook, conda, or runtime Python that produced the logs.
+Use `--bundle-dir runs/<execution>/plots` to choose the bundle root and `--output <figure>.png` for its basename. Without `--bundle-dir`, the parent of `--output` is the bundle root; a trailing `png/` or `pdf/` parent is treated as the format folder. PNGs go in `png/`, optional PDFs in `pdf/`, and data/config/code remain at the root. Saved bundle paths are config-relative so the entire bundle can be moved and redrawn. See the config reference for path precedence and compatibility.
 
-To redraw, run `python training_curves_plot.py --config training_curves_config.json` next to the saved `training_curves_data.csv`; edit `plot.smooth`, colors, or axes in the config. The original log is not needed.
+Use the project's named Conda environment with `matplotlib` and `numpy`; YAML input additionally needs `PyYAML`. Do not install project dependencies into `base` or system Python.
+
+To redraw, run `python <bundle>/training_curves_plot.py --config <bundle>/training_curves_config.json` from any working directory; edit `plot.smooth`, colors, or axes in the config. The original log is not needed.
 
 The script auto-detects common columns and keys:
 
@@ -73,7 +75,7 @@ Use the bundled visual style unless the user requests a different house style:
 
 ## Config Interface
 
-Any custom plotting code produced under this skill must read an external JSON config and chart-ready data file, with paths relative to the config, and keep user-visible plotting choices in config.
+Any custom plotting code produced under this skill must read an external config and chart-ready data file; prefer YAML for new project configs and preserve established JSON interfaces, with paths relative to the config, and keep user-visible plotting choices in config.
 
 Read `references/config-interface.md` before writing or substantially modifying plotting code. Expose the controls relevant to the requested chart and avoid promising unsupported controls in the bundled script.
 

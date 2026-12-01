@@ -18,7 +18,7 @@ Use this skill to turn tabular comparison data into clean, publication-ready bar
    - `single` for one value per category.
    - `grouped` for multiple series per category.
 5. Use highlighted single bars for "ours vs baselines" comparisons when one method should stand out.
-6. If analysis code computes plotted values, save a separate full-precision chart-ready CSV (including error magnitudes) before plotting. Keep the source reference and error-bar meaning; never embed those numbers only in plotting calls. Deliver a standalone plot script and JSON config alongside the data and PNG, plus PDF for publication use. Changing the config must redraw from saved data without rerunning the analysis. The bundled script generates these companion files automatically.
+6. If analysis code computes plotted values, save a separate full-precision chart-ready CSV (including error magnitudes) before plotting. Keep the source reference and error-bar meaning; never embed those numbers only in plotting calls. Deliver a standalone plot script and editable YAML/JSON config with the data at the bundle root; put PNG in `png/` and PDF in `pdf/` for publication use. Changing the config must redraw from saved data without rerunning the analysis. The bundled script generates these companion files automatically.
 7. Reject ambiguous duplicate categories, incomplete grouped combinations, and invalid values rather than silently aggregating. Visually verify labels, error bars, and legend placement.
 
 ## Script Usage
@@ -31,7 +31,9 @@ python scripts/plot_bar_charts.py grouped.csv --mode grouped --group-column data
 python scripts/plot_bar_charts.py grouped.json --mode grouped --group-column dataset --series-column method --value-column score --output comparison.png
 ```
 
-Use a Python environment with `matplotlib` and `numpy`. If the default `python` lacks those packages, switch to the active project, notebook, conda, or runtime Python that produced the data.
+Use `--bundle-dir runs/<execution>/plots` to choose the bundle root and `--output <figure>.png` for its basename. Without `--bundle-dir`, the parent of `--output` is the bundle root; a trailing `png/` or `pdf/` parent is treated as the format folder. PNGs go in `png/`, optional PDFs in `pdf/`, and data/config/code remain at the root. Saved bundle paths are config-relative so the entire bundle can be moved and redrawn. See the config reference for path precedence and compatibility.
+
+Use the project's named Conda environment with `matplotlib` and `numpy`; YAML input additionally needs `PyYAML`. Do not install project dependencies into `base` or system Python.
 
 ## Input Conventions
 
@@ -71,6 +73,6 @@ Use the bundled visual style unless the user requests a different house style:
 
 ## Config Interface
 
-Any custom plotting code produced under this skill must accept an external JSON config and a data-file path, with paths relative to the config for portable replotting. Keep the chart-ready data separate from code, and keep user-visible style choices in config.
+Any custom plotting code produced under this skill must accept an external config and a data-file path; prefer YAML for new project configs and preserve established JSON interfaces, with paths relative to the config for portable replotting. Keep the chart-ready data separate from code, and keep user-visible style choices in config.
 
 Read `references/config-interface.md` before writing or substantially modifying plotting code. Implement only relevant controls, and ensure documented controls actually work; do not imply that the bundled script supports an option it does not implement.
