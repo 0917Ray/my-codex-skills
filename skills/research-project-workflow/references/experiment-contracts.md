@@ -33,11 +33,11 @@ Validate a nonempty list of distinct integer seeds within the active libraries' 
 
 Before each seed, reset the random generators used by the project (e.g. Python, NumPy, framework CPU/GPU RNGs, sampler/DataLoader workers) and recreate mutable experiment state such as model initialization, optimizer, scheduler, scaler, and metric accumulators. Fresh processes per seed or a correctly isolated in-process loop are both valid. An explicitly requested continuation protocol is different from independent seed repeats. Record determinism settings and known nondeterministic operations rather than promising identical results on every device.
 
-For each seed, run its required experiment tasks, record its actual seed and protocol, and persist completed records under `seed_<seed>/` before advancing to the next seed. Export `results.json`, `results.csv`, and `results.md` from the same records. Log the current seed and its position, such as `[INFO] Seed 42 (2/3)`, and keep runtime/failure context attributable to that seed.
+For each seed, run its required experiment tasks, record its actual seed and protocol, and persist completed records under `seed_<seed>/metrics/` before advancing to the next seed. Export `results.json`, `results.csv`, and `results.md` from the same records. Log the current seed and its position, such as `[INFO] Seed 42 (2/3)`, and keep runtime/failure context attributable to that seed in its `logs/`.
 
 After the required seeds finish, collect their saved results and group by every non-seed comparison dimension, such as method, model, dataset/split, hyperparameter setting, and metric. Compute cross-seed statistics only within comparable groups; never average different sweep settings or treat batches/samples as independent seeds. Include per-seed values and seed identities, expected/completed seed counts, mean, explicitly defined standard deviation, metric units, and relevant sample counts. For sample standard deviation (`ddof=1`), a single completed seed has undefined uncertainty; encode it as null/blank and explain it in Markdown rather than inventing zero.
 
-Write the collected individual records as `summary/results.{json,csv,md}` and aggregated statistics as `summary/average_results.{json,csv,md}`. The brace notation denotes three separate files for each basename. Generate all formats from one canonical record/statistics collection; additional formats are welcome when useful. Keep machine-readable values unrounded and format human-readable tables for inspection.
+Within each combination, write the collected individual records as `summary/metrics/results.{json,csv,md}` and aggregated statistics as `summary/metrics/average_results.{json,csv,md}`. With one combination and no task layer, this summary sits directly under the execution. For multiple combinations, the execution-level `summary/metrics/` collects a comparison table retaining each combination's identity and statistics; it must not average different combinations together. The brace notation denotes three separate files for each basename. Generate all formats from one canonical record/statistics collection; additional formats are welcome when useful. Keep machine-readable values unrounded and format human-readable tables for inspection.
 
 Keep completed outputs if a seed fails. State whether the runner stops or continues, list failed/missing seeds, and never label a partial collection as a complete experiment. A deliberately produced partial summary must disclose its actual seed count for each group and remain distinguishable from the final summary. An optional aggregation-only command may rebuild summaries from compatible saved seed records without retraining; it must not silently include unrelated executions.
 
@@ -54,7 +54,7 @@ Expose the available device list and scheduling mode through the actual experime
 
 Keep subprocess device assignments local to each task (for example, a child-specific `CUDA_VISIBLE_DEVICES`), accounting for visible-device renumbering. Log task ID, resolved combination, seed, assigned devices, mode, and completion/failure. A distributed task's ranks share that task's GPU group and must not independently launch other combinations or race to write result files.
 
-Use distinct output locations or collision-safe writers for every combination and seed, such as `<execution>/task_<id>/seed_<seed>/`; retain the resolved parameters with the task ID. The simpler seed-only trees elsewhere apply when there is just one combination or the implementation safely stores multiple combinations as distinct records. Persist completed task/seed results incrementally and aggregate comparable seed repeats per combination only after the required jobs finish. A failed task must be reported with an explicit stop/continue policy; wait for or terminate its remaining child ranks before reusing its GPU group, and never declare the overall ablation complete while tasks are missing or still running.
+Use distinct output locations or collision-safe writers for every combination and seed, such as `<execution>/task_<id>/seed_<seed>/`; retain the resolved parameters with the task ID. Omit the task layer for a single combination; a compatible existing layout may store multiple combinations as distinct records with collision-safe writers and explicit combination identities. Persist completed task/seed results incrementally and aggregate comparable seed repeats per combination only after the required jobs finish. A failed task must be reported with an explicit stop/continue policy; wait for or terminate its remaining child ranks before reusing its GPU group, and never declare the overall ablation complete while tasks are missing or still running.
 
 ## Training progress and logging
 
@@ -66,35 +66,60 @@ Give status messages consistent prefixes: `[INFO]` for milestones and output loc
 
 Coordinate the console logger with `tqdm` using a compatible logging redirect or `tqdm.write` for occasional messages, rather than letting ordinary prints break the active bar. Progress indicators themselves need no status prefix, and machine-readable stdout must remain clean when it is an explicit CLI interface; put human-readable status on stderr in that case.
 
-## Output hierarchy and collision behavior
+## Output categories and hierarchy
 
-One multi-seed workflow might produce:
+Organize by experiment identity first (`execution → optional task → seed`), then by artifact purpose. Use these categories at the scope that owns the content:
+
+| Directory | Contents and boundary |
+| --- | --- |
+| `metadata/` | Resolved YAML config, command, code/environment provenance, task-to-parameter map, and execution/task status. Store shared context once at its owning scope and reference it from seed records. |
+| `logs/` | Timestamped orchestration, training, warning, and exception logs. Keep global scheduling logs at execution scope and seed-specific logs with the seed. |
+| `metrics/` | Step/epoch history, final measurements, collected records, and statistical tables. Keep equivalent `.json`, `.csv`, and `.md` exports together rather than sorting by extension. |
+| `predictions/` | Optional per-sample predictions, labels, probabilities, generated text, or retained features needed for later analysis. Preserve sample IDs, split, and relevant schema/provenance. These are substantive artifacts, not disposable caches. |
+| `checkpoints/` | Optional best/last trained states and state required for resuming, such as optimizer/scheduler/scaler state. Distinguish these run-generated artifacts from pretrained inputs under project-level `models/`. |
+| `reports/` | Human-readable interpretation, experiment conclusions, failure/error analysis, and caveats. Markdown metric-table exports remain in `metrics/`; link to them rather than maintain independent copies of the numbers. |
+| `plots/` | Figures and their chart-ready data, effective plot config, and runnable plotting-code snapshots. Keep a replot bundle intact, with references to its source metrics. |
+| `cache/` | Optional reproducible, disposable intermediates. Identify how to regenerate them; do not make this the only location for evidence or expensive outputs needed for subsequent analysis. |
+
+Create only categories with real content. Per-seed figures/reports belong with that seed; cross-seed figures/reports belong in that combination's `summary/`. Use execution-level `summary/` for comparisons across combinations. Do not duplicate shared metadata or prediction files across scopes merely to fill the tree. Apply the same organization below project-root `smoke_test/outputs/<workflow>/<run_id>/`.
+
+For example, a multi-combination, multi-seed workflow might produce:
 
 ```text
 runs/<workflow>/
 └── idea_<variant>/                 # Optional experiment intention
     └── run_<timestamp-or-id>/      # Distinct execution when reruns coexist
-        ├── resolved_config.yaml
-        ├── run_<timestamp>.log
-        ├── seed_11/
-        │   ├── results.json
-        │   ├── results.csv
-        │   └── results.md
-        ├── seed_42/
-        │   └── ...
-        ├── seed_123/
-        │   └── ...
-        └── summary/               # Final complete aggregation
-            ├── results.json
-            ├── results.csv
-            ├── results.md
-            ├── average_results.json
-            ├── average_results.csv
-            ├── average_results.md
+        ├── metadata/
+        │   ├── resolved_config.yaml
+        │   └── status.json
+        ├── logs/
+        │   └── run_<timestamp>.log
+        ├── task_<id>/             # One parameter combination
+        │   ├── metadata/          # Resolved combination and task status
+        │   ├── seed_11/
+        │   │   ├── logs/
+        │   │   ├── metrics/
+        │   │   │   ├── history.csv
+        │   │   │   ├── results.json
+        │   │   │   ├── results.csv
+        │   │   │   └── results.md
+        │   │   ├── predictions/   # If retained for subsequent analysis
+        │   │   └── checkpoints/   # If training states are saved
+        │   ├── seed_42/
+        │   ├── seed_123/
+        │   └── summary/           # Cross-seed aggregation for this combination
+        │       ├── metrics/       # results.* and average_results.*
+        │       ├── reports/
+        │       └── plots/
+        └── summary/               # Comparison across parameter combinations
+            ├── metrics/           # comparison.{json,csv,md}
+            ├── reports/
             └── plots/
 ```
 
-Omit seed directories for deterministic single runs and variant layers without a real variant. A simpler project may use one unique output directory per execution. Stable `results.*` names are useful within that execution; timestamped logs alone do not protect results from overwrite.
+Omit task/seed/variant layers without a real corresponding unit. A simpler single run can contain the relevant categories directly. Stable `results.*` names are useful within that execution; timestamped logs alone do not protect results from overwrite. When changing an existing output contract, update all writers, readers, configs, guide commands, aggregation, resume logic, and plotting paths together. Keep historical artifacts readable through an explicit compatibility path when needed rather than silently mixing old and new locations.
+
+## Collision and completion behavior
 
 Define what happens if an output already exists: choose a fresh execution directory by default, or use an explicitly requested overwrite/resume mode. A resume must check protocol/config compatibility and completed task identities. Do not combine incompatible old and new records or treat an earlier summary as the latest run's completion evidence.
 
@@ -127,7 +152,7 @@ When plotting is part of a training/evaluation workflow, run it automatically af
 
 The standalone entrypoint accepts saved chart-ready data and an editable plot config, including style and series-selection parameters. Changing those parameters must not require training, evaluation, or loading model checkpoints. Document both the automatic behavior and the independent redraw command in the workflow guide.
 
-For generated research figures, put the following together under the run's plot directory:
+For generated research figures, put the following together under `plots/` at the owning seed or summary scope. Use a separate subdirectory per figure/bundle when needed to avoid name collisions:
 
 ```text
 plots/
@@ -138,7 +163,7 @@ plots/
 └── comparison.pdf                 # For publication/report use
 ```
 
-- Save the actual full-precision chart-ready values, including uncertainty magnitudes and their meaning, before plotting. Preserve the source-result reference and aggregation definition.
+- Save the actual full-precision chart-ready values, including uncertainty magnitudes and their meaning, before plotting. Preserve the source `metrics/` reference and aggregation definition. A chart-data snapshot belongs with its plot bundle even though the canonical metrics remain in `metrics/`.
 - Save the effective plotting config, including series selection, labels, style, input path, and output formats. Resolve bundle paths relative to this config so moving the bundle or changing shell directory does not break it.
 - Save runnable plotting code and any project-local helpers it requires, or make the script standalone. State external dependency/version requirements when material; copying a script that imports unavailable private project modules is not independent replotting.
 - Snapshot code/config/data for this execution so later default or source-code changes do not redefine an old figure. Do not embed chart values only in plotting calls.

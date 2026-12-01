@@ -52,6 +52,8 @@ Name entrypoints with an action and object, and align guide/config/output names 
 
 Place smoke-specific configs and any dedicated helpers in root-level `smoke_test/`; shared production code stays in its existing entrypoint/package. Put generated smoke logs/results/checkpoints/plots under `smoke_test/outputs/<workflow>/<run_id>/`. Do not place `smoke_test/` inside `tests/`, `scripts/`, `runs/`, or any other directory. Keep formal experiment artifacts in `runs/`.
 
+Within either output root, preserve execution/task/seed identity first, then classify artifacts by purpose: `metadata/`, `logs/`, `metrics/`, `reports/`, `plots/`, and optional `predictions/`, `checkpoints/`, or disposable `cache/`. Create only useful categories. Read the detailed category and summary-scope contract in [experiment-contracts.md](experiment-contracts.md) when implementing output paths; avoid an undifferentiated collection of files beside `plots/`.
+
 ## README and guide responsibilities
 
 The README should let a newcomer find the project goal, environment setup, input preparation, first small run, formal workflows, and major directories quickly. Include protocol constraints and a baseline result only when actually known; identify its setting and source. Link detailed explanations instead of duplicating them.

@@ -85,7 +85,7 @@ For ablations, explain that each parameter combination is one independent task. 
 
 ## 6. Inspect results and redraw figures
 
-Show the actual output hierarchy and commands to inspect at least one machine-readable result, the Markdown summary, and the run log. Explain run/variant/seed identity, sample scope, metrics/units, and aggregation. Include the meaning of progress/status messages and how to find non-actionable warnings in the file log. Distinguish incomplete runs from completed results.
+Show the actual output hierarchy by execution/task/seed, then explain each populated artifact category. Provide commands to inspect resolved settings/status in `metadata/`, machine-readable and Markdown metric tables in `metrics/`, interpretation in `reports/` when present, and the run/seed logs in `logs/`. Explain optional `predictions/`, run-generated `checkpoints/`, and disposable `cache/` only when used. Keep per-combination cross-seed summaries distinct from the execution's cross-combination comparison. Explain run/variant/seed identity, sample scope, metrics/units, and aggregation. Include the meaning of progress/status messages and how to find non-actionable warnings in the file log. Distinguish incomplete runs from completed results. Guide paths must match the actual output writers, including the same categories inside `smoke_test/outputs/`.
 
 State that plots normally appear automatically after successful training/evaluation and result aggregation. Identify the saved chart-ready data, plotting config, script, and images. Give a standalone redraw command for that exact bundle or implemented plotting entrypoint; explain its working directory, Conda environment, input-path base, and output destination.
 

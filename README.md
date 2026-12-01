@@ -62,6 +62,8 @@ A single experiment invocation can run an ordered YAML `seeds` list sequentially
 
 For ablations, each parameter combination is an independent task. Prefer one concurrent task per assigned GPU and queue the remaining combinations; seeds run sequentially within each combination. If one task requires or strongly benefits from multiple GPUs, run only that task across its GPU group, wait for completion, then execute the next combination until all are finished.
 
+Outputs are grouped first by execution, parameter-combination task, and seed, then by purpose: `metadata/`, `logs/`, `metrics/`, `reports/`, and `plots/`, with `predictions/`, `checkpoints/`, and regenerable `cache/` added when needed. Equivalent JSON/CSV/Markdown metric exports stay together in `metrics/`, interpretations go in `reports/`, and plot data/config/code snapshots stay in `plots/`. Empty category directories are not required.
+
 Guides use Conda exclusively for Python environment management; pip-only dependencies may be installed with `python -m pip` inside the named Conda environment. Each guide teaches ordered commands for environment verification, datasets/checkpoints, smoke tests, formal experiments, different YAML configurations and supported CLI overrides, result inspection, and independent redraw. Each step states its working directory, prerequisites, and success check.
 
 The guidance is distilled from a real project architecture review. It adapts to existing conventions without requiring empty directories or copying algorithm-specific settings. The skill includes three focused references and UI metadata; it does not need a helper script.
@@ -186,36 +188,48 @@ research-project/
 │   ├── downloads/
 │   └── raw/<dataset>/
 ├── models/                           # Local checkpoints, normally ignored
-├── runs/                             # Generated outputs, normally ignored
+├── runs/                             # Generated artifacts, normally ignored
 │   └── method_sweep/
-│       └── idea_selection/           # Experiment variant
-│           └── run_20261106_120000/  # Separate execution prevents collisions
-│               ├── resolved_config.yaml
-│               ├── run_20261106_120000.log
-│               ├── seed_11/
-│               │   ├── results.json
-│               │   ├── results.csv
-│               │   └── results.md
-│               ├── seed_42/          # Same per-seed result structure
-│               ├── seed_123/
-│               └── summary/         # Completed cross-seed aggregation
-│                   ├── results.json
-│                   ├── results.csv
-│                   ├── results.md
-│                   ├── average_results.json
-│                   ├── average_results.csv
-│                   ├── average_results.md
+│       └── idea_selection/
+│           └── run_20261106_120000/
+│               ├── metadata/         # Resolved config, task map, environment, status
+│               ├── logs/             # Overall scheduling logs
+│               ├── task_<id>/         # One parameter combination
+│               │   ├── metadata/
+│               │   ├── seed_11/
+│               │   │   ├── logs/
+│               │   │   ├── metrics/
+│               │   │   │   ├── history.csv
+│               │   │   │   ├── results.json
+│               │   │   │   ├── results.csv
+│               │   │   │   └── results.md
+│               │   │   ├── predictions/   # Per-sample outputs, when needed
+│               │   │   └── checkpoints/   # Training/resume states, when needed
+│               │   ├── seed_42/
+│               │   ├── seed_123/
+│               │   └── summary/       # Cross-seed summary for this combination
+│               │       ├── metrics/   # results.* and average_results.*
+│               │       ├── reports/   # Interpretation, conclusions, error analysis
+│               │       └── plots/
+│               │           ├── comparison_data.csv
+│               │           ├── comparison_config.yaml
+│               │           ├── plot_comparison.py
+│               │           ├── comparison.png
+│               │           └── comparison.pdf
+│               └── summary/           # Comparison across parameter combinations
+│                   ├── metrics/
+│                   │   ├── comparison.json
+│                   │   ├── comparison.csv
+│                   │   └── comparison.md
+│                   ├── reports/
 │                   └── plots/
-│                       ├── comparison_data.csv
-│                       ├── comparison_config.yaml
-│                       ├── plot_comparison.py
-│                       ├── comparison.png
-│                       └── comparison.pdf
 ├── Idea/                             # Optional dated hypotheses and plans
 └── conversation_w_GPT/               # Optional implementation/history notes
 ```
 
-For example, the experiment config can declare the seed order below. The generated runner processes each seed in turn and writes separate `seed_<seed>/results.{md,json,csv}` files. It then collects the individual records into `summary/results.{md,json,csv}` and saves grouped means and explicitly defined standard deviations in `summary/average_results.{md,json,csv}`; each brace expression represents three files. These keys illustrate the interface the project code should implement.
+For example, the experiment config can declare the seed order below. The generated runner processes each seed in turn and writes separate `task_<id>/seed_<seed>/metrics/results.{md,json,csv}` files. It then collects the individual records into `task_<id>/summary/metrics/results.{md,json,csv}` and saves grouped means and explicitly defined standard deviations in `task_<id>/summary/metrics/average_results.{md,json,csv}`; each brace expression represents three files. These keys illustrate the interface the project code should implement.
+
+Execution-level `summary/metrics/comparison.{md,json,csv}` compares combinations while retaining each combination’s statistics; it does not average different settings together. The `task_<id>/` layer can be omitted for a single combination.
 
 ```yaml
 seeds: [11, 42, 123]

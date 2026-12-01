@@ -62,6 +62,8 @@
 
 消融实验中，每个参数组合都是独立任务。任务适合单卡时，优先每张分配给实验的 GPU 同时运行一个任务，其余组合排队，每个组合内部按顺序运行 seeds。若单任务必须或明显适合多卡执行，则使用指定 GPU 组只运行这一个任务，完成后依次运行下一个组合，直至全部结束。
 
+产物先按执行批次、参数组合和 seed 分层，再按用途分为 `metadata/`、`logs/`、`metrics/`、`reports/`、`plots/`；按需增加 `predictions/`、`checkpoints/` 和可重新生成的 `cache/`。同一结果的 JSON、CSV、Markdown 导出共同保存在 `metrics/`，报告解释放入 `reports/`，图表的数据 / 配置 / 代码快照保留在 `plots/`。不创建无内容的分类目录。
+
 环境创建和管理只使用 Conda；仅支持 pip 的依赖可在已激活的项目 Conda 环境中通过 `python -m pip` 安装。guide 必须逐步教出环境验证、数据与权重准备、小规模验证、正式实验、切换 YAML 配置、受支持的 CLI 覆盖、结果查看和独立重绘的具体命令，每一步说明工作目录、前置条件和成功检查。
 
 内容提炼自真实项目的架构审查，适配已有约定，不强制创建空目录或复制特定算法参数。skill 附带三份按需读取的参考文档和界面元数据，不需要辅助脚本。
@@ -184,34 +186,46 @@ research-project/
 ├── models/                           # 本地模型权重，通常不进入 Git
 ├── runs/                             # 生成的实验产物，通常不进入 Git
 │   └── method_sweep/
-│       └── idea_selection/           # 实验变体
-│           └── run_20261106_120000/  # 每次执行单独保存，避免覆盖
-│               ├── resolved_config.yaml
-│               ├── run_20261106_120000.log
-│               ├── seed_11/
-│               │   ├── results.json
-│               │   ├── results.csv
-│               │   └── results.md
-│               ├── seed_42/          # 与 seed_11 相同的结果结构
-│               ├── seed_123/
-│               └── summary/         # 完成后的跨 seed 汇总
-│                   ├── results.json
-│                   ├── results.csv
-│                   ├── results.md
-│                   ├── average_results.json
-│                   ├── average_results.csv
-│                   ├── average_results.md
+│       └── idea_selection/
+│           └── run_20261106_120000/
+│               ├── metadata/         # 最终配置、任务清单、环境与状态
+│               ├── logs/             # 整体调度日志
+│               ├── task_<id>/         # 一个参数组合
+│               │   ├── metadata/
+│               │   ├── seed_11/
+│               │   │   ├── logs/
+│               │   │   ├── metrics/
+│               │   │   │   ├── history.csv
+│               │   │   │   ├── results.json
+│               │   │   │   ├── results.csv
+│               │   │   │   └── results.md
+│               │   │   ├── predictions/   # 按需保存逐样本输出
+│               │   │   └── checkpoints/   # 按需保存训练与恢复状态
+│               │   ├── seed_42/
+│               │   ├── seed_123/
+│               │   └── summary/       # 当前参数组合的跨 seed 汇总
+│               │       ├── metrics/   # results.* 与 average_results.*
+│               │       ├── reports/   # 结果解释、结论与异常分析
+│               │       └── plots/
+│               │           ├── comparison_data.csv
+│               │           ├── comparison_config.yaml
+│               │           ├── plot_comparison.py
+│               │           ├── comparison.png
+│               │           └── comparison.pdf
+│               └── summary/           # 不同参数组合的整体比较
+│                   ├── metrics/
+│                   │   ├── comparison.json
+│                   │   ├── comparison.csv
+│                   │   └── comparison.md
+│                   ├── reports/
 │                   └── plots/
-│                       ├── comparison_data.csv
-│                       ├── comparison_config.yaml
-│                       ├── plot_comparison.py
-│                       ├── comparison.png
-│                       └── comparison.pdf
 ├── Idea/                             # 可选：带日期的研究假设与计划
 └── conversation_w_GPT/               # 可选：实现说明与历史调查记录
 ```
 
-例如，实验配置可声明以下 seed 顺序。生成的执行脚本依次测试各 seed，分别写入 `seed_<seed>/results.{md,json,csv}`；完成后，将全部单次记录保存为 `summary/results.{md,json,csv}`，并将按实验条件分组的均值及明确定义的标准差保存为 `summary/average_results.{md,json,csv}`。花括号表示分别生成三种格式的文件；以下字段是项目代码需要实现的配置接口示意。
+例如，实验配置可声明以下 seed 顺序。生成的执行脚本依次测试各 seed，分别写入 `task_<id>/seed_<seed>/metrics/results.{md,json,csv}`；完成后，将全部单次记录保存为 `task_<id>/summary/metrics/results.{md,json,csv}`，并将按实验条件分组的均值及明确定义的标准差保存为 `task_<id>/summary/metrics/average_results.{md,json,csv}`。花括号表示分别生成三种格式的文件；以下字段是项目代码需要实现的配置接口示意。
+
+执行批次级的 `summary/metrics/comparison.{md,json,csv}` 比较不同参数组合，保留各组合的统计值，不将不同组合直接平均；只有一个组合时可省略 `task_<id>/` 层。
 
 ```yaml
 seeds: [11, 42, 123]
