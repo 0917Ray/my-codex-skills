@@ -1,4 +1,4 @@
-# My Codex Skills
+# My Skills
 
 <p align="center">
   <a href="README.md"><strong>English</strong></a>
@@ -6,7 +6,7 @@
   <a href="README.zh-CN.md"><strong>中文</strong></a>
 </p>
 
-This repository contains my custom Codex skills for creating polished, configurable scientific plots, reading English research papers, and organizing reproducible research code projects.
+This repository contains my custom agent skills for creating polished, configurable scientific plots, reading English research papers, and organizing reproducible research code projects. They follow the open [Agent Skills](https://agentskills.io/) format and can be used across Codex, Antigravity, and other compatible coding agents.
 
 ## Skills
 
@@ -255,11 +255,27 @@ Example request: “Use $research-project-workflow to organize a baseline and a 
 
 ## Installation
 
+### Antigravity
+
+Copy the skill folders to your global Antigravity skills directory (`~/.gemini/config/skills/`):
+
+```bash
+mkdir -p ~/.gemini/config/skills
+cp -R skills/plot-training-curves ~/.gemini/config/skills/
+cp -R skills/plot-bar-charts ~/.gemini/config/skills/
+cp -R skills/paper-reading ~/.gemini/config/skills/
+cp -R skills/research-project-workflow ~/.gemini/config/skills/
+```
+
+Run `/skills reload` in `agy` (or restart Antigravity) to load the newly installed skills.
+
+### Codex
+
 Install all four skills with Codex's GitHub skill installer:
 
 ```bash
 python3 "${CODEX_HOME:-$HOME/.codex}/skills/.system/skill-installer/scripts/install-skill-from-github.py" \
-  --repo 0917Ray/my-codex-skills \
+  --repo 0917Ray/my-skills \
   --path skills/plot-training-curves skills/plot-bar-charts skills/paper-reading skills/research-project-workflow
 ```
 
@@ -278,6 +294,8 @@ cp -R skills/research-project-workflow ~/.codex/skills/
 
 Restart Codex after installation.
 
+For other compatible coding agents, copy the folders under `skills/` into that tool's skills directory.
+
 Example request: “请用 $paper-reading 阅读附件论文，按 STAR 结构解释方法，并核查实验是否支持结论。”
 
 Workflow example: “请用 $research-project-workflow 安排这个机器学习项目的文件和实验代码，并编写从 Conda 环境、数据准备到切换配置运行的逐步命令指南。”
@@ -285,7 +303,7 @@ Workflow example: “请用 $research-project-workflow 安排这个机器学习�
 ## Repository Layout
 
 ```text
-my-codex-skills/
+my-skills/
 ├── skills/
 │   ├── plot-training-curves/
 │   ├── plot-bar-charts/

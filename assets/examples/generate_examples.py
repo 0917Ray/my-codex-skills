@@ -78,7 +78,7 @@ def write_bars(single_path: Path, grouped_path: Path) -> None:
 def main() -> None:
     TRAINING_CURVES.mkdir(exist_ok=True)
     BAR_CHARTS.mkdir(exist_ok=True)
-    with tempfile.TemporaryDirectory(prefix="codex-plot-examples-") as scratch:
+    with tempfile.TemporaryDirectory(prefix="my-skills-plot-examples-") as scratch:
         directory = Path(scratch)
         training = directory / "training.csv"
         single = directory / "single.csv"

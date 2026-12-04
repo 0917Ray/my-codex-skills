@@ -17,7 +17,7 @@ from pathlib import Path
 from typing import Any, Iterable
 
 os.environ.setdefault(
-    "MPLCONFIGDIR", str(Path(tempfile.gettempdir()) / "codex-matplotlib-cache")
+    "MPLCONFIGDIR", str(Path(tempfile.gettempdir()) / "my-skills-matplotlib-cache")
 )
 
 try:

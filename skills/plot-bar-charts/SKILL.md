@@ -1,6 +1,6 @@
 ---
 name: plot-bar-charts
-description: Create polished, configurable Matplotlib bar charts and plotting-code templates for scientific comparisons. Use when Codex needs to write or run code for single bar charts, highlighted-method bar charts, grouped bar charts, bar charts with error bars, value labels, transparent fills, publication-ready styling, or configurable bar-plot templates from CSV, TSV, JSON, or inline tabular data.
+description: Create polished, configurable Matplotlib bar charts and plotting-code templates for scientific comparisons. Use when the agent needs to write or run code for single bar charts, highlighted-method bar charts, grouped bar charts, bar charts with error bars, value labels, transparent fills, publication-ready styling, or configurable bar-plot templates from CSV, TSV, JSON, or inline tabular data.
 ---
 
 # Plot Bar Charts

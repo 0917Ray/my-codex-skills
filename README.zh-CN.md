@@ -1,4 +1,4 @@
-# 我的 Codex Skills
+# 我的 Skills
 
 <p align="center">
   <a href="README.md"><strong>English</strong></a>
@@ -6,7 +6,7 @@
   <a href="README.zh-CN.md"><strong>中文</strong></a>
 </p>
 
-本仓库包含我的自定义 Codex skills，用于绘制风格统一、可配置、适合科研展示的图表，阅读英文科研论文，以及组织可复现的科研代码项目。
+本仓库包含我的自定义 Agent skills，用于绘制风格统一、可配置、适合科研展示的图表，阅读英文科研论文，以及组织可复现的科研代码项目。它们遵循开放的 [Agent Skills](https://agentskills.io/) 规范，可用于 Antigravity、Codex 及其他兼容的编程 Agent。
 
 ## Skills 列表
 
@@ -251,11 +251,27 @@ output_dir: runs/method_sweep
 
 ## 安装
 
+### Antigravity
+
+将 skill 文件夹复制到 Antigravity 的全局 skills 目录（`~/.gemini/config/skills/`）：
+
+```bash
+mkdir -p ~/.gemini/config/skills
+cp -R skills/plot-training-curves ~/.gemini/config/skills/
+cp -R skills/plot-bar-charts ~/.gemini/config/skills/
+cp -R skills/paper-reading ~/.gemini/config/skills/
+cp -R skills/research-project-workflow ~/.gemini/config/skills/
+```
+
+安装后在 `agy` 中运行 `/skills reload`（或重启 Antigravity）即可生效。
+
+### Codex
+
 可以使用 Codex 内置的 GitHub skill installer 安装全部四个 skills：
 
 ```bash
 python3 "${CODEX_HOME:-$HOME/.codex}/skills/.system/skill-installer/scripts/install-skill-from-github.py" \
-  --repo 0917Ray/my-codex-skills \
+  --repo 0917Ray/my-skills \
   --path skills/plot-training-curves skills/plot-bar-charts skills/paper-reading skills/research-project-workflow
 ```
 
@@ -274,6 +290,8 @@ cp -R skills/research-project-workflow ~/.codex/skills/
 
 安装后需要重启 Codex 才能识别新 skills。
 
+其他兼容 Agent Skills 的工具，直接将 `skills/` 下对应目录复制到该工具的 skills 目录即可。
+
 使用示例：“请用 $paper-reading 阅读附件论文，按 STAR 结构解释方法，并核查实验是否支持结论。”
 
 工作流示例：“请用 $research-project-workflow 安排这个机器学习项目的文件和实验代码，并编写从 Conda 环境、数据准备到切换配置运行的逐步命令指南。”
@@ -281,7 +299,7 @@ cp -R skills/research-project-workflow ~/.codex/skills/
 ## 仓库结构
 
 ```text
-my-codex-skills/
+my-skills/
 ├── skills/
 │   ├── plot-training-curves/
 │   ├── plot-bar-charts/

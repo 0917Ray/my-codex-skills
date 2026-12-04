@@ -1,6 +1,6 @@
 ---
 name: plot-training-curves
-description: Create polished, configurable Matplotlib line plots and plotting-code templates for LLM and machine-learning training logs. Use when Codex needs to write or run code for training loss, validation/eval loss, learning-rate schedules, train-vs-validation loss comparisons, or separate loss/LR figures from CSV, JSONL, JSON, Hugging Face trainer_state.json, W&B exports, or similar experiment logs.
+description: Create polished, configurable Matplotlib line plots and plotting-code templates for LLM and machine-learning training logs. Use when the agent needs to write or run code for training loss, validation/eval loss, learning-rate schedules, train-vs-validation loss comparisons, or separate loss/LR figures from CSV, JSONL, JSON, Hugging Face trainer_state.json, W&B exports, or similar experiment logs.
 ---
 
 # Plot Training Curves
